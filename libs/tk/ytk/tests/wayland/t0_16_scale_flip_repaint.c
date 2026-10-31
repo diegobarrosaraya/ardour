@@ -45,7 +45,7 @@
 typedef struct
 {
   int      w, h;       /* pixels */
-  int      scale;      /* device pixels per logical pixel, 1 when read without hooks */
+  guint    scale120;   /* device pixels per logical pixel times 120, 120 when read without hooks */
   guint32 *px;
 } Snap;
 
@@ -192,7 +192,7 @@ snap_take (GdkWindow *win, Snap *s)
     {
       s->w = bi.px_width;
       s->h = bi.px_height;
-      s->scale = bi.scale120 / 120;
+      s->scale120 = bi.scale120;
       s->px = g_new (guint32, (gsize) s->w * s->h);
       for (y = 0; y < s->h; y++)
         for (x = 0; x < s->w; x++)
@@ -208,7 +208,7 @@ snap_take (GdkWindow *win, Snap *s)
       return FALSE;
     s->w = w;
     s->h = h;
-    s->scale = 1;
+    s->scale120 = 120;
     s->px = g_new (guint32, (gsize) w * h);
     for (y = 0; y < h; y++)
       for (x = 0; x < w; x++)
@@ -262,7 +262,7 @@ check_pattern (const char *what, GtkWidget *toplevel, const Snap *s)
   for (cy = 0; cy * CELL + CELL <= da->allocation.height; cy++)
     for (cx = 0; cx * CELL + CELL <= da->allocation.width; cx++)
       {
-        int px = (ox + cx * CELL + CELL / 2) * s->scale, py = (oy + cy * CELL + CELL / 2) * s->scale;
+        int px = GDKW_TEST_SCALE_PX (ox + cx * CELL + CELL / 2, s->scale120), py = GDKW_TEST_SCALE_PX (oy + cy * CELL + CELL / 2, s->scale120);
         guint32 got = (px < s->w && py < s->h) ? s->px[(gsize) py * s->w + px] & 0xffffff : 0xdeadbe;
         if (got != cell_color (cx, cy))
           {
