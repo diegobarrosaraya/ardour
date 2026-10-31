@@ -342,8 +342,18 @@ verify (const char *what, GtkWidget *toplevel, gboolean pattern)
       T_CHECK (fi.last_attach_width == bi.px_width && fi.last_attach_height == bi.px_height,
                "%s: the last commit attached %dx%d, the store is %dx%d", what, fi.last_attach_width,
                fi.last_attach_height, bi.px_width, bi.px_height);
-      T_CHECK (si.buffer_scale_sent == (gint) ((si.scale120 + 119) / 120),
-               "%s: set_buffer_scale %d does not match scale120 %u", what, si.buffer_scale_sent, si.scale120);
+      if (si.scale120 % 120 == 0)
+        T_CHECK (si.buffer_scale_sent == (gint) (si.scale120 / 120) && si.viewport_dest_w == -1 && si.viewport_dest_h == -1,
+                 "%s: set_buffer_scale %d and destination %dx%d do not match scale120 %u", what, si.buffer_scale_sent,
+                 si.viewport_dest_w, si.viewport_dest_h, si.scale120);
+      else if (si.has_viewport)
+        /* the fractional path: buffer scale 1, the viewport shows the buffer at the logical size */
+        T_CHECK (si.buffer_scale_sent == 1 && si.viewport_dest_w == lw && si.viewport_dest_h == lh,
+                 "%s: set_buffer_scale %d and destination %dx%d do not match scale120 %u at %dx%d", what,
+                 si.buffer_scale_sent, si.viewport_dest_w, si.viewport_dest_h, si.scale120, lw, lh);
+      else
+        T_CHECK (si.buffer_scale_sent == (gint) ((si.scale120 + 119) / 120),
+                 "%s: set_buffer_scale %d does not match scale120 %u", what, si.buffer_scale_sent, si.scale120);
       T_CHECK (_gdk_wayland_test_buffer_vs_backing (win, fi.last_slot, &mism) && mism == 0,
                "%s: the last committed buffer differs from the back store in %u pixels", what, mism);
     }
