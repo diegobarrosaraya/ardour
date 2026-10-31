@@ -218,11 +218,26 @@ snap_take (GdkWindow *win, Snap *s)
   }
 }
 
-/* Differing pixels; prints the first few 32x32 blocks that differ. */
+#define FRACTIONAL_AA_SLACK 16
+
+/* Largest difference of one colour channel. */
+static int
+px_delta (guint32 a, guint32 b)
+{
+  int d = 0, i;
+  for (i = 0; i < 24; i += 8)
+    d = MAX (d, ABS ((int) ((a >> i) & 0xff) - (int) ((b >> i) & 0xff)));
+  return d;
+}
+
+/* Differing pixels; prints the first few 32x32 blocks that differ.  At a fractional scale a redraw
+ * blends the anti-aliased edge of a 1 pixel line over the older line again, so two paints of the same
+ * widget differ by a few levels (4 at most seen at 1.25).  A region that was not painted differs by far
+ * more, so there a difference of up to FRACTIONAL_AA_SLACK levels is not counted. */
 static int
 snap_diff (const char *what, const Snap *a, const Snap *b)
 {
-  int x, y, n = 0, shown = 0;
+  int x, y, n = 0, shown = 0, slack = (a->scale120 % 120 || b->scale120 % 120) ? FRACTIONAL_AA_SLACK : 0;
   GHashTable *seen;
 
   if (a->w != b->w || a->h != b->h)
@@ -233,7 +248,7 @@ snap_diff (const char *what, const Snap *a, const Snap *b)
   seen = g_hash_table_new (g_direct_hash, g_direct_equal);
   for (y = 0; y < a->h; y++)
     for (x = 0; x < a->w; x++)
-      if (a->px[(gsize) y * a->w + x] != b->px[(gsize) y * a->w + x])
+      if (px_delta (a->px[(gsize) y * a->w + x], b->px[(gsize) y * a->w + x]) > slack)
         {
           gpointer k = GINT_TO_POINTER (((y / 32) << 12 | (x / 32)) + 1);
           n++;
