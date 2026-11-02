@@ -51,11 +51,12 @@ FC
   # a clean environment: nothing that points at the login session
   unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
   export XDG_RUNTIME_DIR=$RT
-  export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+  export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=${HARNESS_WLR_RENDERER:-pixman}
+  [ -n "${HARNESS_WLR_RENDER_DRM_DEVICE:-}" ] && export WLR_RENDER_DRM_DEVICE=$HARNESS_WLR_RENDER_DRM_DEVICE
   [ -n "$NOUT" ] && export WLR_HEADLESS_OUTPUTS=$NOUT
   export FONTCONFIG_FILE=$RT/fonts.conf
   cd "$ST"
-  exec setsid sway -c "$CONF" > "$ST/sway.log" 2>&1
+  exec setsid sway ${HARNESS_SWAY_DEBUG:+-d} -c "$CONF" > "$ST/sway.log" 2>&1
 ) &
 for _ in $(seq 1 100); do
   ls "$RT"/sway-ipc.*.sock >/dev/null 2>&1 && ls "$RT"/wayland-*.lock >/dev/null 2>&1 && break
