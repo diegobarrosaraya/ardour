@@ -27,7 +27,10 @@
  *     (-1, -1) at an integer scale, and the buffer scale agrees,
  *   - the last committed buffer equals the back store,
  *   - every cell of the pattern has its colour,
- *   - after a full invalidate and redraw, nothing changed (a fresh draw at that scale).
+ *   - after a full invalidate and redraw, nothing changed (a fresh draw at that scale),
+ *   - every pixel that changed between two commits lies inside the damage_buffer
+ *     rectangles sent with the later commit (a GPU compositor copies only the damage;
+ *     pixman reads the whole buffer and hides a violation).
  * On X11 only the plain checks run (no hooks).
  */
 #include "common.h"
@@ -376,6 +379,99 @@ verify (const char *what, GtkWidget *toplevel, guint want120)
   snap_free (&s2);
 }
 
+/* ---- the damage invariant ---------------------------------------------- */
+
+/* The compositor (wlroots, GPU renderers) copies only the damage of a commit
+ * into the texture of the last content.  So every pixel that differs between two
+ * successive commits must lie inside the DAMAGE_BUFFER rectangles sent with the
+ * later one, and a commit that changes the buffer size must damage all of it.
+ * A renderer that reads the whole shm buffer (pixman) hides a violation. */
+#define AUDIT_MAX_RECTS 256
+
+static void
+audit_begin (GdkWindow *win)
+{
+  _gdk_wayland_test_wire_enable (TRUE);
+  _gdk_wayland_test_audit_enable (win, TRUE);
+}
+
+static void
+audit_end (const char *what, GdkWindow *win)
+{
+  gconstpointer surf = _gdk_wayland_test_wire_surface (win);
+  GDKWTestWireEntry e, rects[AUDIT_MAX_RECTS];
+  guint n_wire = _gdk_wayland_test_wire_count (NULL), i, nr = 0, k = 0, dropped = 0;
+  guint n_audit = _gdk_wayland_test_audit_count (win);
+  gint attached = 0;
+  gboolean pre_v4 = FALSE;
+  guint checked = 0, bad_commits = 0;
+
+  _gdk_wayland_test_wire_count (&dropped);
+  T_CHECK (dropped == 0, "%s: the wire log lost %u entries", what, dropped);
+  for (i = 0; i < n_wire; i++)
+    {
+      gint w, h, pw, ph, x, y, r;
+      const guint32 *px, *pp;
+      guint bad = 0;
+      gint fx = -1, fy = -1;
+
+      if (!_gdk_wayland_test_wire_get (i, &e) || e.surface != surf)
+        continue;
+      if (e.kind == GDKW_TEST_WIRE_DAMAGE)
+        pre_v4 = TRUE;
+      else if (e.kind == GDKW_TEST_WIRE_DAMAGE_BUFFER)
+        {
+          if (nr < AUDIT_MAX_RECTS)
+            rects[nr++] = e;
+          else
+            nr = AUDIT_MAX_RECTS + 1;       /* too many to judge */
+        }
+      else if (e.kind == GDKW_TEST_WIRE_ATTACH)
+        attached = e.a;
+      if (e.kind != GDKW_TEST_WIRE_COMMIT)
+        continue;
+      if (attached && k < n_audit && k > 0 && nr <= AUDIT_MAX_RECTS && !pre_v4 &&
+          _gdk_wayland_test_audit_get (win, k, &w, &h, &px) &&
+          _gdk_wayland_test_audit_get (win, k - 1, &pw, &ph, &pp))
+        {
+          for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+              {
+                gboolean changed = (w != pw || h != ph) || px[(gsize) y * w + x] != pp[(gsize) y * pw + x];
+                gboolean in = FALSE;
+
+                if (!changed)
+                  continue;
+                for (r = 0; r < (gint) nr && !in; r++)
+                  in = x >= rects[r].a && x < rects[r].a + rects[r].c &&
+                       y >= rects[r].b && y < rects[r].b + rects[r].d;
+                if (!in)
+                  {
+                    if (bad++ == 0)
+                      {
+                        fx = x;
+                        fy = y;
+                      }
+                  }
+              }
+          checked++;
+          if (bad)
+            {
+              bad_commits++;
+              T_CHECK (0, "%s: commit %u (%dx%d after %dx%d, %u damage rects) changed %u pixels outside the damage, first at %d,%d",
+                       what, k, w, h, pw, ph, nr, bad, fx, fy);
+            }
+        }
+      if (attached)
+        k++;
+      nr = 0;
+    }
+  T_CHECK (k == n_audit, "%s: the wire log has %u commits, the audit has %u", what, k, n_audit);
+  T_INFO ("%s: damage invariant checked on %u commits, %u violated", what, checked, bad_commits);
+  _gdk_wayland_test_audit_enable (win, FALSE);
+  _gdk_wayland_test_wire_enable (FALSE);
+}
+
 /* ---- the changes ------------------------------------------------------- */
 
 static guint out_f1, out_f2; /* fake outputs of scale 1 and 2 */
@@ -439,6 +535,10 @@ run_case (guint from, guint to, Variant v)
   t_settle (150);
   deliver (win->window, from);
   verify ("settled", win, from);
+  audit_begin (win->window);
+  gdk_window_invalidate_rect (win->window, NULL, TRUE);   /* the baseline commit of the audit */
+  quiesce (win->window);
+  T_CHECK (_gdk_wayland_test_audit_count (win->window) >= 1, "%s: no baseline commit for the audit", what);
 
   g_flip_win = win->window;
   g_flip_to = to;
@@ -486,6 +586,7 @@ run_case (guint from, guint to, Variant v)
   _gdk_wayland_test_scale_info (win->window, &si);
   T_INFO ("%s: after the change scale120 %u, %u changes", what, si.scale120, si.scale_changes);
   verify (what, win, to);
+  audit_end (what, win->window);
   g_expose_hook = NULL;
   gtk_widget_destroy (win);
   t_settle (80);

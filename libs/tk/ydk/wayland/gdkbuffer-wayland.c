@@ -84,7 +84,15 @@ struct _GDKWBuffers
   GdkRegion             *damage;      /* frame damage, device pixels */
   gboolean               damage_all;
   gboolean               unknown_dirty;
+  GPtrArray             *audit;       /* test hook: GDKWAuditShot *, one per commit; NULL = off */
 };
+
+/* Test hook: the pixels of one committed slot, packed (stride w * 4). */
+typedef struct
+{
+  gint    w, h;
+  guint32 px[1];
+} GDKWAuditShot;
 
 static cairo_user_data_key_t store_key;
 
@@ -1002,6 +1010,20 @@ _gdk_wayland_buffers_commit_done (GDKWWindowImplWayland *impl,
   s->times_attached++;
   impl->wl_buffer = s->wl_buffer;
   clear_damage (rec);
+
+  if (rec->audit != NULL)
+    {
+      GDKWAuditShot *a = g_malloc (G_STRUCT_OFFSET (GDKWAuditShot, px) +
+                                   (gsize) s->w * s->h * 4);
+      gint y;
+
+      a->w = s->w;
+      a->h = s->h;
+      for (y = 0; y < s->h; y++)
+        memcpy (a->px + (gsize) y * s->w, s->data + (gsize) y * s->stride,
+                (gsize) s->w * 4);
+      g_ptr_array_add (rec->audit, a);
+    }
 }
 
 /* =========================================================================
@@ -1047,6 +1069,8 @@ _gdk_wayland_buffers_free (GDKWWindowImplWayland *impl)
       rec->store = NULL;
     }
   g_ptr_array_free (rec->slots, TRUE);
+  if (rec->audit != NULL)
+    g_ptr_array_free (rec->audit, TRUE);
   gdk_region_destroy (rec->damage);
   g_free (rec);
 
@@ -1273,6 +1297,50 @@ _gdk_wayland_test_buffer_vs_backing (GdkWindow *window, guint index,
           n++;
     }
   *mismatched = n;
+  return TRUE;
+}
+
+gboolean
+_gdk_wayland_test_audit_enable (GdkWindow *window, gboolean on)
+{
+  GDKWWindowImplWayland *impl = impl_from_window (window);
+  GDKWBuffers *rec = impl != NULL ? _gdk_wayland_buffers_get (impl, TRUE) : NULL;
+
+  if (rec == NULL)
+    return FALSE;
+  if (rec->audit != NULL)
+    {
+      g_ptr_array_free (rec->audit, TRUE);
+      rec->audit = NULL;
+    }
+  if (on)
+    rec->audit = g_ptr_array_new_with_free_func (g_free);
+  return TRUE;
+}
+
+guint
+_gdk_wayland_test_audit_count (GdkWindow *window)
+{
+  GDKWWindowImplWayland *impl = impl_from_window (window);
+
+  return (impl != NULL && impl->buffers != NULL && impl->buffers->audit != NULL)
+         ? impl->buffers->audit->len : 0;
+}
+
+gboolean
+_gdk_wayland_test_audit_get (GdkWindow *window, guint index,
+                             gint *w, gint *h, const guint32 **px)
+{
+  GDKWWindowImplWayland *impl = impl_from_window (window);
+  GDKWAuditShot *a;
+
+  if (impl == NULL || impl->buffers == NULL || impl->buffers->audit == NULL ||
+      index >= impl->buffers->audit->len)
+    return FALSE;
+  a = g_ptr_array_index (impl->buffers->audit, index);
+  *w = a->w;
+  *h = a->h;
+  *px = a->px;
   return TRUE;
 }
 

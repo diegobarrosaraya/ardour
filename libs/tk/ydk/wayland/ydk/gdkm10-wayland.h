@@ -1198,6 +1198,17 @@ gboolean _gdk_wayland_test_buffer_checksum  (GdkWindow *window, guint index,
 gboolean _gdk_wayland_test_buffer_vs_backing (GdkWindow *window, guint index,
                                               guint *mismatched);
 
+/* Damage audit.  While on, every commit of @window keeps a packed copy of
+ * the committed slot (device pixels).  Turning it on or off empties the list.
+ * A test pairs entry N with the Nth GDKW_TEST_WIRE_COMMIT of the window in
+ * the wire log and checks that every pixel that differs from entry N - 1 lies
+ * inside the DAMAGE_BUFFER rectangles sent before that commit. */
+gboolean _gdk_wayland_test_audit_enable     (GdkWindow *window, gboolean on);
+guint    _gdk_wayland_test_audit_count      (GdkWindow *window);
+gboolean _gdk_wayland_test_audit_get        (GdkWindow *window, guint index,
+                                             gint *w, gint *h,
+                                             const guint32 **px);
+
 gboolean _gdk_wayland_test_backing_info     (GdkWindow           *window,
                                              GDKWTestBackingInfo *info);
 
