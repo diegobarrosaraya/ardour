@@ -1198,6 +1198,17 @@ gboolean _gdk_wayland_test_buffer_checksum  (GdkWindow *window, guint index,
 gboolean _gdk_wayland_test_buffer_vs_backing (GdkWindow *window, guint index,
                                               guint *mismatched);
 
+/* Damage audit.  While on, every commit of @window keeps a packed copy of
+ * the committed slot (device pixels).  Turning it on or off empties the list.
+ * A test pairs entry N with the Nth GDKW_TEST_WIRE_COMMIT of the window in
+ * the wire log and checks that every pixel that differs from entry N - 1 lies
+ * inside the DAMAGE_BUFFER rectangles sent before that commit. */
+gboolean _gdk_wayland_test_audit_enable     (GdkWindow *window, gboolean on);
+guint    _gdk_wayland_test_audit_count      (GdkWindow *window);
+gboolean _gdk_wayland_test_audit_get        (GdkWindow *window, guint index,
+                                             gint *w, gint *h,
+                                             const guint32 **px);
+
 gboolean _gdk_wayland_test_backing_info     (GdkWindow           *window,
                                              GDKWTestBackingInfo *info);
 
@@ -1678,6 +1689,10 @@ void     _gdk_wayland_scale_surface_destroy  (GDKWWindowImplWayland *impl);
 /* The effective scale120 of @impl (D10); also valid when @impl has no
  * surface state (returns the HINT).  Range GDKW_SCALE_MIN..MAX. */
 guint    _gdk_wayland_scale_surface_scale120 (GDKWWindowImplWayland *impl);
+
+/* A popup takes the scale of its parent while it has no better information. */
+void     _gdk_wayland_scale_inherit_parent   (GDKWWindowImplWayland *impl,
+                                              GDKWWindowImplWayland *parent);
 
 /* Called by the frame piece inside a commit, after the copy and before the
  * attach, when the scale state is dirty or the buffer geometry changed.  It
