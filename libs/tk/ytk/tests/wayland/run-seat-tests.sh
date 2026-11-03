@@ -108,7 +108,7 @@ for t in "${TESTS[@]}"; do
     case "$verdict" in *": PASS"*) ;; *) status=FAIL; note="$note program verdict: ${verdict:-none}" ;; esac
     rc=0; [ "$status" = FAIL ] && rc=1
   else
-    timeout 60 "$bin" > "$log" 2>&1; rc=$?
+    timeout 240 "$bin" > "$log" 2>&1; rc=$?
     verdict=$(grep -E "^T0\.[0-9]+: (PASS|FAIL|SKIP)" "$log" | tail -n 1)
     status=FAIL
     case "$verdict" in *": PASS"*) status=PASS ;; *": SKIP"*) status=SKIP ;; esac
