@@ -2,7 +2,7 @@
 
 This is a fork of [Ardour](https://ardour.org/). It adds a Wayland backend to `ydk`, the GDK fork in `libs/tk/ydk`. With it, the Ardour GUI can run as a native Wayland client. X11 is still the default. This fork is not an upstream release. Upstream documentation: <https://ardour.org/development.html>.
 
-Status on 2026-10-31: the backend runs the Ardour editor, mixer, dialogs, menus and plugin windows on one machine (sway 1.12, Dummy audio engine). It is not ready for daily use. See [Known problems](#known-problems).
+Status on 2026-11-03: the backend runs the Ardour editor, mixer, dialogs, menus and plugin windows on one machine (sway 1.12, Dummy audio engine). It is not ready for daily use. See [Known problems](#known-problems).
 
 ## Run it
 
@@ -35,8 +35,8 @@ All tests run without a real desktop session.
 
 | Script | What it runs |
 |---|---|
-| `libs/tk/ytk/tests/wayland/run-tests.sh` | Programs T0.1 to T0.15 on headless weston, under valgrind, and on Xvfb (X11). Needs `weston`, `Xvfb`, `valgrind`. |
-| `libs/tk/ytk/tests/wayland/run-seat-tests.sh` | T0.10, T0.12 and T0.15 on a headless sway with a virtual pointer and keyboard. Several output layouts. Needs `sway`, `grim`. |
+| `libs/tk/ytk/tests/wayland/run-tests.sh` | Programs T0.1 to T0.17 on headless weston, under valgrind, and on Xvfb (X11). Needs `weston`, `Xvfb`, `valgrind`. |
+| `libs/tk/ytk/tests/wayland/run-seat-tests.sh` | T0.10, T0.12, T0.15, T0.16 and T0.17 on a headless sway with a virtual pointer and keyboard. Several output layouts, one like a laptop panel at 1.5 next to an external screen at 1. Set `HARNESS_WLR_RENDERER=gles2` or `vulkan` to run that sway on the GPU. Needs `sway`, `grim`. |
 | `libs/tk/ytk/tests/wayland/run-snapshot-demo.sh` | The demo of the standalone copy, run against this tree's `libydk`. One check is known to fail: M9 "audit a" asserts an old key serial rule that was changed on purpose. |
 
 Headless weston has no seat, so pointer grabs, popups and menus are tested on the headless sway.
@@ -44,7 +44,8 @@ Headless weston has no seat, so pointer grabs, popups and menus are tested on th
 ## Known problems
 
 - **Menus close when focus moves.** Sway closes all popups of a window when keyboard focus moves to another window of the same program. With `focus_follows_mouse yes` this happens when the pointer reaches a detached mixer or plugin window. Sway behaviour, not fixable here.
-- **Blank areas on mixed-scale layouts (open).** A new window starts at the scale of the first output and switches after the compositor reports the real one. On a two-output setup (one output at scale 2, one at scale 1) part of a new window or popup can stay blank until something redraws it: greyed-out combo boxes and the unselectable rows of a dropdown are the visible cases. A fix is on the branch `wayland/m11` (commits "Fix a scale change that left a popup half painted on Wayland" and "Start a new Wayland surface at a better scale than the hint") but is not merged here: its new test T0.16 passes at scale 1 and 2 and fails on fractional-scale layouts, probably because the test expects an integer buffer scale while sway uses `wp_fractional_scale_v1` with a viewport. The code is not proven on a fractional layout, so it stays out of this branch until the test is fixed.
+- **Scale changes (mostly fixed, not fully confirmed).** A window used to start at the scale of the first output and switch after the compositor reported the real one, and a window that moved between outputs could stay partly blank until something redrew it. Windows and popups now start at a better scale, and a scale change repaints the whole window before it is committed. T0.16 and T0.17 test this on weston, Xvfb and the headless sway (scale 1, 1.25, 1.5, 2, two outputs). T0.17 also checks that every pixel that changes between two commits lies inside the damage that was sent. On the author's real sway session the blank widgets were seen before this fix, and once more after it, when the engine restart made sway move the Audio/MIDI Setup dialog to another output. Moving the dialog by hand afterwards showed no blank widgets. The case never appeared on the headless sway with the pixman, gles2 or vulkan renderers. Treat it as open until it stays away on a real session.
+- **Ardour engine crash after a buffer size change (not Wayland).** With the Dummy engine, changing the buffer size while the engine runs can corrupt the heap and abort Ardour (`double free or corruption`). Cause: `DummyAudioBackend::set_buffer_size` writes the new size without a lock while the process thread still reads it. It reproduces without any GUI, and on X11. This tree does not fix it.
 - **Two outputs.** Monitors are reported relative to the output of the window in use. Windows on the other output, and tooltips or plugin windows there, still see the wrong rectangle.
 - **Greyed text is faint.** Ardour's theme sets insensitive text darker than the background. It is equally faint on X11.
 - **A click that moves focus to another window also reaches that window.** X11 swallows it.
