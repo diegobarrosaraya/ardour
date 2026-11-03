@@ -18,6 +18,25 @@ Linux only. Build as usual (`./waf configure && ./waf build`, see the upstream p
 
 macOS and Windows are not tested. The generic code is guarded so that those backends should still compile, but nobody has built them.
 
+## Use with Nix
+
+The repository has a flake. It builds on the nixpkgs revision pinned in `flake.lock`.
+
+```nix
+# flake.nix of your system
+inputs.ardour-wayland.url = "github:diegobarrosaraya/ardour";
+
+# NixOS
+environment.systemPackages = [ ardour-wayland.packages.${pkgs.system}.default ];
+
+# or with the overlay, which adds pkgs.ardour-wayland
+nixpkgs.overlays = [ ardour-wayland.overlays.default ];
+```
+
+- Run it without installing: `nix run github:diegobarrosaraya/ardour#wayland`. This sets `GDK_BACKEND=wayland`. `nix run github:diegobarrosaraya/ardour` starts the X11 backend.
+- Build shell: `nix develop` gives the dependencies of the package plus wayland, gdb, weston, valgrind and Xvfb. Then run `./waf configure --cxx17 --optimize && ./waf build`.
+- Caveats: only x86_64-linux was built and run. aarch64-linux is declared and untested. The package does not run `./waf test`. Plugin sandboxing is not covered, and no real plugin was run.
+
 ## What is in the tree
 
 | Path | Content |
