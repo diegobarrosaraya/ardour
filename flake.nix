@@ -39,7 +39,7 @@
         default = ardour-wayland;
       });
 
-      overlays.default = final: _prev: { ardour-wayland = mkArdour final; };
+      overlays.default = final: _prev: { ardour-wayland = self.packages.${final.stdenv.hostPlatform.system}.default; };
 
       apps = forAll (
         pkgs:

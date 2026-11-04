@@ -14,7 +14,7 @@ Without `GDK_BACKEND=wayland` the X11 backend is used, even inside a Wayland ses
 
 ## Build it
 
-Linux only. Build as usual (`./waf configure && ./waf build`, see the upstream page above). New build dependencies: `wayland-client` and `wayland-cursor` 1.20 or newer, `xkbcommon` 0.7 or newer, `cairo` 1.14 or newer, `glib` 2.68 or newer. The generated protocol code is committed, so `wayland-scanner` is not needed. `waf` needs a git tag to derive the version, so build from a full clone.
+Linux only. Build as usual (`./waf configure && ./waf build`, see the upstream page above). New build dependencies: `wayland-client` and `wayland-cursor` 1.20 or newer, `xkbcommon` 0.7 or newer, `cairo` 1.14 or newer, `glib` 2.68 or newer. The generated protocol code is committed, so `wayland-scanner` is not needed. `waf` runs `git describe HEAD` to get the version, and this fork has no tags. Before the first build, run `git tag -a 9.99-wl -m wl`. Without an annotated tag, `waf configure` fails.
 
 macOS and Windows are not tested. The generic code is guarded so that those backends should still compile, but nobody has built them.
 
